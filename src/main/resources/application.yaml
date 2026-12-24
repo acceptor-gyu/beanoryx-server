@@ -1,0 +1,14 @@
+spring:
+  application:
+    name: beanoryx
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://localhost:5432/beanoryx}
+    username: ${DB_USER:beanoryx}
+    password: ${DB_PASSWORD:beanoryx}
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+  mvc:
+    problemdetails:
+      enabled: true

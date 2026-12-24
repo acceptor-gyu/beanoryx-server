@@ -1,0 +1,38 @@
+name: beanoryx
+
+services:
+  web:
+    # 화면은 beanoryx-web 저장소의 main을 받아 빌드한다. 로컬 폴더를 쓰려면 WEB_CONTEXT=../beanoryx-web
+    build: ${WEB_CONTEXT:-https://github.com/acceptor-gyu/beanoryx-web.git#main}
+    restart: unless-stopped
+    # 로그인 기능이 없으므로 기본은 이 컴퓨터에서만 열린다. 바꾸는 방법은 README 참고.
+    ports:
+      - "${BIND_ADDRESS:-127.0.0.1}:8080:80"
+    depends_on:
+      - app
+
+  app:
+    build: .
+    restart: unless-stopped
+    environment:
+      DB_URL: jdbc:postgresql://db:5432/beanoryx
+    depends_on:
+      db:
+        condition: service_healthy
+
+  db:
+    image: postgres:18-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: beanoryx
+      POSTGRES_USER: beanoryx
+      POSTGRES_PASSWORD: beanoryx
+    volumes:
+      - db:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U beanoryx -h 127.0.0.1"]
+      interval: 3s
+      retries: 20
+
+volumes:
+  db:
