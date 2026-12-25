@@ -32,7 +32,7 @@ class ApiTest(@Autowired val mvc: MockMvc, @Autowired val json: JsonMapper) {
         return json.readTree(response)["id"].asLong()
     }
 
-    private fun bean(weight: Int = 200, remaining: Int = weight, from: Int = 7, to: Int = 30) =
+    private fun bean(weight: Int = 200, remaining: Int? = weight, from: Int = 7, to: Int = 30) =
         """{"name":"예가체프","roastedOn":"2026-12-01","restFromDays":$from,"restToDays":$to,"weightG":$weight,"remainingG":$remaining}"""
 
     private fun brew(beanId: Long, dose: Int, recipeId: Long? = null) =
@@ -61,6 +61,36 @@ class ApiTest(@Autowired val mvc: MockMvc, @Autowired val json: JsonMapper) {
         expectRemaining(id, 0.0)
         mvc.delete("/api/brews/$brewId")
         expectRemaining(id, 5.0)
+    }
+
+    private fun updateBean(id: Long, body: String) =
+        mvc.put("/api/beans/$id") { contentType = MediaType.APPLICATION_JSON; content = body }
+
+    @Test
+    fun `남은 무게 없이 원두를 수정하면 그사이 줄어든 재고가 유지된다`() {
+        val id = create("/api/beans", bean(weight = 200))
+        val brewId = create("/api/brews", brew(id, 20))
+        updateBean(id, """{"name":"새 이름","restFromDays":7,"restToDays":30,"weightG":200}""").andExpect {
+            status { isOk() }
+            jsonPath("$.name") { value("새 이름") }
+            jsonPath("$.remainingG") { value(180.0) }
+        }
+        expectRemaining(id, 180.0)
+        mvc.delete("/api/brews/$brewId").andExpect { status { isNoContent() } }
+        expectRemaining(id, 200.0)
+    }
+
+    @Test
+    fun `남은 무게를 보내면 그 값으로 바뀐다`() {
+        val id = create("/api/beans", bean(weight = 200))
+        updateBean(id, bean(weight = 200, remaining = 150)).andExpect { status { isOk() } }
+        expectRemaining(id, 150.0)
+    }
+
+    @Test
+    fun `남은 무게 없이 추가하면 구매 무게로 시작하고 없는 원두 수정은 404다`() {
+        expectRemaining(create("/api/beans", bean(weight = 250, remaining = null)), 250.0)
+        updateBean(999_999, bean()).andExpect { status { isNotFound() } }
     }
 
     @Test

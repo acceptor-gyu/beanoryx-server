@@ -18,6 +18,7 @@ import org.springframework.data.jpa.repository.JpaRepository
 import org.springframework.data.jpa.repository.Lock
 import org.springframework.data.jpa.repository.Query
 import org.springframework.http.HttpStatus
+import org.springframework.transaction.annotation.Transactional
 import org.springframework.web.bind.annotation.DeleteMapping
 import org.springframework.web.bind.annotation.GetMapping
 import org.springframework.web.bind.annotation.PathVariable
@@ -81,13 +82,15 @@ data class BeanRequest(
     @field:PositiveOrZero val restFromDays: Int,
     @field:PositiveOrZero val restToDays: Int,
     @field:Positive @field:DecimalMax("99999") val weightG: BigDecimal,
-    @field:PositiveOrZero @field:DecimalMax("99999") val remainingG: BigDecimal,
+    /** 생략하면 추가할 때는 weightG로 시작하고, 수정할 때는 현재 재고를 유지한다. */
+    @field:PositiveOrZero @field:DecimalMax("99999") val remainingG: BigDecimal? = null,
 ) {
-    fun toEntity(id: Long? = null): Bean {
+    fun toEntity(current: Bean? = null): Bean {
         if (restFromDays > restToDays) throw badRequest("마시기 좋은 기간의 시작이 끝보다 늦습니다.")
         return Bean(
-            id, name.trim(), roaster, origin, variety, process, tastingNotes,
-            roastedOn, restFromDays, restToDays, weightG, remainingG,
+            current?.id, name.trim(), roaster, origin, variety, process, tastingNotes,
+            roastedOn, restFromDays, restToDays, weightG,
+            remainingG ?: current?.remainingG ?: weightG,
         )
     }
 }
@@ -111,10 +114,12 @@ class BeanController(private val beans: BeanRepository, private val prices: Pric
     @ResponseStatus(HttpStatus.CREATED)
     fun create(@Valid @RequestBody request: BeanRequest): Bean = beans.save(request.toEntity())
 
+    // 수정하는 사이에 기록된 추출이 재고에 그대로 남도록 행을 잠그고 현재 재고를 읽는다.
     @PutMapping("/beans/{id}")
+    @Transactional
     fun update(@PathVariable id: Long, @Valid @RequestBody request: BeanRequest): Bean {
-        if (!beans.existsById(id)) throw notFound("원두를")
-        return beans.save(request.toEntity(id))
+        val current = beans.findForUpdate(id) ?: throw notFound("원두를")
+        return beans.save(request.toEntity(current))
     }
 
     @DeleteMapping("/beans/{id}")
