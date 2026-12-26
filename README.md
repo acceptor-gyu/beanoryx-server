@@ -38,3 +38,7 @@ docker run -d --name beanoryx-dev-db -p 127.0.0.1:5432:5432 -e POSTGRES_USER=bea
 ./gradlew bootRun   # API: 8080
 ./gradlew test
 ```
+
+### Claude 작업 검사
+
+이 저장소에서 Claude Code를 실행하면 턴이 끝날 때 [작업 궤적 평가](docs/trajectory-eval.md) 훅이 돌아, 테스트 누락 같은 절차 위반을 경고한다. Python 3.9 이상이 필요하다.
