@@ -19,3 +19,4 @@ jobs:
           java-version: 21
           cache: gradle
       - run: ./gradlew build
+      - run: python3 -m unittest discover -s .claude/hooks
