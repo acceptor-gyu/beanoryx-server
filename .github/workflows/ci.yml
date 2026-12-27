@@ -19,3 +19,4 @@ jobs:
           java-version: 21
           cache: gradle
       - run: ./gradlew build
+      - run: ./gradlew -p tools/trajectory-eval build
