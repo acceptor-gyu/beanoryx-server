@@ -41,4 +41,8 @@ docker run -d --name beanoryx-dev-db -p 127.0.0.1:5432:5432 -e POSTGRES_USER=bea
 
 ### Claude 작업 검사
 
-이 저장소에서 Claude Code를 실행하면 턴이 끝날 때 [작업 궤적 평가](docs/trajectory-eval.md) 훅이 돌아, 테스트 누락 같은 절차 위반을 경고한다. Python 3.9 이상이 필요하다.
+이 저장소에서 Claude Code를 실행하면 턴이 끝날 때 [작업 궤적 평가](docs/trajectory-eval.md) 훅이 돌아, 테스트 누락 같은 절차 위반을 경고한다. 저장소를 받은 뒤와 규칙을 고친 뒤에 한 번 빌드해야 한다.
+
+```bash
+./gradlew -p tools/trajectory-eval hook
+```

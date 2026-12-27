@@ -1,7 +1,7 @@
-# 궤적 평가 훅: Python과 Kotlin 속도 비교
+# 궤적 평가 훅을 Python에서 Kotlin으로 바꾼 기록
 
 [궤적 평가 훅](trajectory-eval.md)을 Kotlin으로 옮겨 속도를 비교했다. (2026-12-27)
-**지금 실제로 실행되는 훅은 Python 버전 그대로다.** Kotlin 버전은 `tools/trajectory-eval`에 있고 아직 훅에 연결하지 않았다.
+그 결과를 보고 **Kotlin JAR로 바꾸고 Python 버전은 지웠다.** 비교할 때의 Python 코드와 측정 스크립트는 커밋 `403c928`에 있다.
 
 ## 결과
 
@@ -35,7 +35,7 @@ Linux 컨테이너(CPU 4개), Java 21, Python 3.13에서 잰 중앙값이다. Ma
 
 ## 판정은 같은가
 
-- Python 테스트의 판정 사례 125건과 재검사에서 찾은 1건이 Kotlin에서 모두 통과한다. `./gradlew -p tools/trajectory-eval build`로 확인한다.
+- Python 테스트의 판정 사례 125건을 `RulesTest.kt`로 옮겼고 모두 통과한다.
 - 재검사 때 쓴 사례와 무작위로 섞은 명령·대화 20,000건을 더해 20,452건을 두 버전에 넣었고, 판정과 경고 문구가 모두 같았다.
 - 다른 Claude가 드문 입력 133건으로 다시 비교해 차이를 찾았다. 이모지가 든 긴 명령을 자르는 위치, `~`로 시작하는 기록 경로, 빈 경로 처리는 고쳤다. 고친 뒤 재검사를 다시 받지는 않았다.
 - 남은 차이:
@@ -44,31 +44,36 @@ Linux 컨테이너(CPU 4개), Java 21, Python 3.13에서 잰 중앙값이다. Ma
   - 수백 단계로 중첩된 JSON처럼 Claude Code 기록에 나오기 어려운 입력은 판정이 다를 수 있다.
 - 규칙은 Python 버전과 같게 두었다. [규칙 상세](trajectory-eval-rules.md)의 남은 오판도 그대로다.
 
-## 추천: Kotlin JAR + 빠른 시작 옵션
+## 처음에 Python으로 만든 이유
 
-평소에 Python보다 0.06~0.19초 느리지만 턴이 끝날 때 한 번이므로 체감하기 어렵다. 규칙을 직접 읽고 고칠 언어로 정하는 편이 낫다.
-대신 저장소를 받은 뒤와 규칙을 고친 뒤 `./gradlew -p tools/trajectory-eval jar`를 실행해야 한다. 빌드를 잊으면 옛 규칙으로 검사하고, JAR가 없으면 검사하지 못한다.
+### 당시 판단 (2026-12-26)
 
-연결하기로 하면 `.claude/settings.json`의 명령을 아래로 바꾸고 Python 버전과 CI의 Python 테스트 단계를 지운다. `benchmark.py`는 Python 버전이 없으면 동작하지 않으므로 함께 지운다.
+이 훅은 서버의 기능이 아니라 Claude Code가 턴을 마칠 때마다 새로 실행하는 작은 프로그램이다. 그래서 서버와 같은 언어인지보다 바로, 빨리 실행되는지를 먼저 봤다.
 
-```bash
-java -Xlog:disable -XX:+UseSerialGC -XX:TieredStopAtLevel=1 \
-  -XX:+AutoCreateSharedArchive -XX:SharedArchiveFile="$CLAUDE_PROJECT_DIR/tools/trajectory-eval/build/trajectory-eval.jsa" \
-  -jar "$CLAUDE_PROJECT_DIR/tools/trajectory-eval/build/libs/trajectory-eval.jar"
-```
+- **빌드가 필요 없다.** 저장소를 받으면 바로 실행되고, 규칙을 고치면 다음 턴부터 적용된다.
+- **설치할 라이브러리가 없다.** JSON과 정규식이 표준 라이브러리에 있다. `python3`만 있으면 된다.
+- **빨리 시작한다.** 39MB 기록을 0.2초에 검사했다.
+- **Kotlin은 부담이 크다고 봤다.** 턴마다 JVM을 새로 띄우고, 규칙을 고칠 때마다 다시 빌드해야 한다. 이때 Kotlin의 속도는 재지 않고 짐작했다.
 
-`-Xlog:disable`은 필요하다. 없으면 JAR가 바뀐 뒤 JVM이 stdout에 경고를 섞어 훅의 JSON이 깨진다.
+이 프로젝트는 Kotlin을 주로 쓰므로 다른 언어를 고르는 것은 먼저 확인할 일이었는데, 확인하지 않고 정했다. 위 판단에는 규칙을 읽고 고칠 때 익숙한 언어가 편하다는 점도 빠져 있었다.
 
-## 내 컴퓨터에서 재기
+### 재 보니 (2026-12-27)
 
-Java 21 이상과 Python 3.9 이상이 필요하다. 저장소 최상위에서 실행한다. 측정용 기록은 지어내고, 규칙 수정은 임시 폴더의 복사본에서 한다.
+| 당시 생각 | 측정 결과 |
+|---|---|
+| JVM 시작이 부담된다 | 방향은 맞지만 차이는 작았다. 빠른 시작 옵션을 쓰면 턴마다 0.06~0.19초 더 걸린다. 옵션이 없으면 0.18~0.27초다. |
+| 규칙을 고칠 때마다 빌드해야 한다 | 맞았다. 빌드 데몬이 켜져 있으면 1.38초지만, 없으면 12.68초다. 빌드를 잊으면 옛 규칙으로 검사하는 문제도 있다. |
+| Python은 39MB를 0.2초에 검사한다 | 그 기록은 대부분 검사하지 않고 넘기는 줄이었다. 명령과 결과가 채워진 40MB 기록에서는 0.67초였고, Kotlin JAR와의 차이도 0.19초였다. |
 
-```bash
-python3 tools/trajectory-eval/benchmark.py            # 평소 실행
-python3 tools/trajectory-eval/benchmark.py --rebuild  # 규칙을 고친 직후
-```
+즉 Kotlin JAR로 실행하면 속도 차이는 언어 선택을 좌우할 만큼 크지 않았다. 남는 기준은 **빌드 없이 쓰는 편리함(Python)** 과 **규칙을 익숙한 언어로 고치는 편리함(Kotlin)** 이다.
 
-스크립트와 네이티브는 이 명령에 들어 있지 않다. 컴파일러를 따로 설치해 한 번 쟀다.
+## 결정: Kotlin JAR + 빠른 시작 옵션
+
+평소에 Python보다 0.06~0.19초 느리지만 턴이 끝날 때 한 번이므로 체감하기 어렵다. 그래서 규칙을 익숙한 언어로 고치는 쪽을 택했다.
+
+약점은 JAR가 없거나 오래될 수 있다는 것이다. `tools/trajectory-eval/hook.sh`가 JAR를 실행하기 전에 확인해 알려 준다. 이 확인까지 포함한 훅 전체 시간은 50KB에서 0.12초, 2MB에서 0.20초, 40MB에서 0.85초다.
+
+`hook.sh`의 `-Xlog:disable`은 필요하다. 없으면 JAR가 바뀐 뒤 JVM이 stdout에 경고를 섞어 훅의 JSON이 깨질 수 있다.
 
 ## 결정과 이유
 
@@ -78,4 +83,4 @@ python3 tools/trajectory-eval/benchmark.py --rebuild  # 규칙을 고친 직후
 | JSON은 `jackson-core`만 사용 | 작고 빨리 시작한다. | `jackson-databind`: 이 용도에는 크다. |
 | 이벤트는 `sealed interface`, 상태는 바꾸지 않는 `data class`를 `fold`로 이어감 | 처리하지 않은 이벤트를 컴파일러가 알려 주고, 허락 상태가 언제 바뀌는지 따라가기 쉽다. | Python처럼 변수를 바꿔 가며 처리 |
 | 셸 해석기만 위치를 변수로 둠 | 글자를 하나씩 읽는 코드는 이쪽이 읽기 쉽다. | 전부 함수형 |
-| 결정 전까지 Python 유지 | 비교 결과를 보고 고르기 위해서다. | 바로 교체 |
+| 소스가 바뀌었는지는 마지막 빌드 시각과 비교 | JAR의 시각은 내용이 같으면 바뀌지 않아, 브랜치를 오가면 다시 빌드해도 계속 오래됐다고 나온다. | JAR의 시각과 비교 |

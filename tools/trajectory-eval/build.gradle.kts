@@ -22,4 +22,14 @@ tasks.jar {
     doLast { startupCache.delete() }
 }
 
+// hook.sh는 build/built보다 새로운 소스가 있으면 다시 빌드하라고 알린다. JAR의 시각은 내용이 같으면 바뀌지 않아 쓸 수 없다.
+val hook by tasks.registering {
+    description = "Claude Code 훅이 실행할 JAR를 만든다."
+    dependsOn(tasks.jar)
+    val stamp = layout.buildDirectory.file("built").get().asFile
+    doLast { stamp.writeText("") }
+}
+
+tasks.assemble { dependsOn(hook) }
+
 tasks.test { useJUnitPlatform() }

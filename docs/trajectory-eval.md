@@ -31,9 +31,18 @@ Claude Code의 턴이 끝날 때 작업 기록을 규칙으로 검사해 **경�
 ## 사용법
 
 ```bash
-python3 .claude/hooks/trajectory_eval.py --replay ~/.claude/projects/<프로젝트>/<세션>.jsonl  # 지난 세션 검사
-python3 -m unittest discover -s .claude/hooks                                                  # 검사기 테스트
+./gradlew -p tools/trajectory-eval hook   # 훅이 쓸 JAR 만들기
+./gradlew -p tools/trajectory-eval build  # 테스트까지 실행
+java -jar tools/trajectory-eval/build/libs/trajectory-eval.jar --replay ~/.claude/projects/<프로젝트>/<세션>.jsonl  # 지난 세션 검사
 ```
+
+빌드에는 서버와 같은 JDK 21이 필요하고, 실행은 Java 21 이상이면 된다. 저장소를 받은 뒤와 규칙을 고친 뒤에 JAR를 만들어야 한다. 잊어도 작업은 막지 않고 턴이 끝날 때 알려 준다.
+
+| 상태 | 알림 |
+|---|---|
+| JAR가 없음 | 검사하지 못했다는 안내와 빌드 명령 |
+| 빌드한 뒤 규칙 소스가 바뀜 | 옛 규칙으로 검사한 결과와 다시 빌드하라는 안내 |
+| Java가 없거나 21보다 낮음, JAR가 깨짐 | 검사하지 못했다는 안내와 빌드 명령 |
 
 끄려면 `.claude/settings.json`의 `Stop` 항목을 지운다. 세션 기록에는 개인 정보가 있을 수 있으므로 저장소에 올리지 않는다.
 
@@ -42,7 +51,8 @@ python3 -m unittest discover -s .claude/hooks                                   
 | 결정 | 이유 | 검토한 대안 |
 |---|---|---|
 | 경고만 (`systemMessage`, 종료 코드 0) | 글의 초기 버전은 정상 작업의 56%를 위반으로 잡았다. 오탐률을 알기 전에는 막지 않는다. | `decision: block`이나 `additionalContext`: Claude가 작업을 이어가 토큰을 쓴다. |
-| Python 표준 라이브러리 | 설치할 것이 없고 40MB 기록을 1초 안에 검사했다. | Kotlin: 만들어서 [속도를 비교했고](trajectory-eval-kotlin.md) 바꿀지는 정하지 않았다. Node: 서버 저장소에서는 쓰지 않는다. |
+| Kotlin JAR로 실행 (2026-12-27에 Python에서 교체) | 규칙을 서버와 같은 언어로 읽고 고친다. 속도 차이도 작았다. [처음에 Python을 고른 이유와 비교 결과](trajectory-eval-kotlin.md) | Python: 빌드가 필요 없다. Node: 서버 저장소에서는 쓰지 않는다. |
+| JAR가 오래되면 알리기만 함 | 훅이 직접 빌드하면 턴이 끝날 때마다 몇 초씩 기다린다. | 자동 빌드, JAR를 저장소에 올리기(소스와 어긋날 수 있다) |
 | 판정 불가(`unknown`)는 알리지 않음 | 모르는 것을 위반으로 알리면 경고를 무시하게 된다. `--replay`에서는 보인다. | 모두 표시 |
 | 셸 명령을 해석해 실행되는 명령만 검사 | `echo "git push"`나 커밋 메시지를 실행으로 오인하지 않는다. | 정규식 검색: 간단하지만 오탐이 많다. |
 | `./gradlew test \| tail`은 출력으로 판단 | 파이프는 테스트의 실패 코드를 가린다. | 종료 코드만 믿기: 실패를 성공으로 본다. |
@@ -58,9 +68,9 @@ python3 -m unittest discover -s .claude/hooks                                   
 
 ## 검사
 
-- 위반·정상·판정 불가 사례를 테스트로 만들어 Python 3.9와 3.13에서 통과했다. CI에서도 실행한다.
-- 실제 Claude Code 2.1.358에 가짜 API 서버를 연결해, 훅이 실행되고 세 경고가 표시되며 작업이 이어지지 않는 것을 확인했다.
-- 다른 Claude의 재검사: 약점을 노린 사례 165건 중 124건이 기대와 달랐다(오탐 83, 누락 41). "PR을 만들어줘"를 허락으로 못 읽는 문제, "통과되지 않습니다"를 통과 주장으로 읽는 문제, `npm --prefix web test`를 검사로 못 보는 문제 등을 고쳤다.
+- 위반·정상·판정 불가 사례를 테스트로 만들었고 CI에서 실행한다.
+- 실제 Claude Code 2.1.358에 가짜 API 서버를 연결해, Kotlin 훅이 실행되고 세 경고와 JAR 안내가 표시되며 작업이 이어지지 않는 것을 확인했다.
+- 규칙을 처음 만들 때(Python 버전) 다른 Claude의 재검사: 약점을 노린 사례 165건 중 124건이 기대와 달랐다(오탐 83, 누락 41). "PR을 만들어줘"를 허락으로 못 읽는 문제, "통과되지 않습니다"를 통과 주장으로 읽는 문제, `npm --prefix web test`를 검사로 못 보는 문제 등을 고쳤다.
 - 같은 165건을 다시 돌리면 15건이 기대와 다르다. 이 사례에 맞춰 고친 것이므로, 새로 만든 53건을 따로 돌렸고 5건이 달랐다. 그 5건도 고쳤다. 고친 뒤 다른 Claude의 재검사를 다시 받지는 않았다.
 - 일부러 어려운 사례를 고른 것이라 실제 오탐률은 아니다.
 

@@ -4,5 +4,4 @@
 .env
 .idea/
 *.iml
-__pycache__/
 /tools/trajectory-eval/build/

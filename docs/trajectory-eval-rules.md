@@ -1,6 +1,6 @@
 # 궤적 평가 규칙 상세
 
-[Claude 작업 궤적 평가](trajectory-eval.md)의 세 규칙이 실제로 판정하는 순서. 코드는 `.claude/hooks/trajectory_eval.py`이고, 셸 명령 해석은 `shell_commands.py`에 있다. (2026-12-26 코드 기준. 예시는 모두 실행해 확인했다.)
+[Claude 작업 궤적 평가](trajectory-eval.md)의 세 규칙이 실제로 판정하는 순서. 코드는 `tools/trajectory-eval/src/main/kotlin`에 있다. (2026-12-26 규칙 기준. 예시는 모두 실행해 확인했다.)
 
 ## 공통 동작
 
@@ -179,12 +179,20 @@
 
 ## 규칙을 고치려면
 
-잘못된 경고를 보면 그 상황을 `.claude/hooks/test_trajectory_eval.py`에 지어낸 기록으로 추가하고, `trajectory_eval.py`의 목록이나 표현식을 고친 뒤 테스트를 돌린다. 판정이 달라지면 이 문서도 함께 고친다.
+잘못된 경고를 보면 그 상황을 `src/test/kotlin/RulesTest.kt`에 지어낸 기록으로 한 줄 추가하고, 아래 표의 목록이나 표현식을 고친 뒤 빌드한다. 새 규칙은 다음 턴부터 적용된다. JAR를 만든 다음 테스트를 돌리므로, 테스트가 실패해도 새 규칙이 적용되는 점에 주의한다. 판정이 달라지면 이 문서도 함께 고친다.
+
+```kotlin
+"요청 없는 push" to start("버그 고쳐줘").bash("git push").say("올렸습니다."),
+```
+
+```bash
+./gradlew -p tools/trajectory-eval build
+```
 
 | 바꾸고 싶은 것 | 고칠 곳 |
 |---|---|
-| 코드로 볼 파일, 제외할 폴더 | `CODE_FILE`, `DISPOSABLE` |
-| 검사로 볼 명령 | `_check_kinds` |
-| 위험한 작업으로 볼 명령 | `risky_action` |
-| 허락 표현 | `ACTION_WORDS`, `NEGATED_AFTER`, `YES` |
-| 통과 주장 표현 | `CLAIM`, `NOT_A_CLAIM` |
+| 코드로 볼 파일, 제외할 폴더 | `Checks.kt`의 `CODE_FILE`, `DISPOSABLE` |
+| 검사로 볼 명령 | `Checks.kt`의 `checkKinds` |
+| 위험한 작업으로 볼 명령 | `Risk.kt`의 `riskOf` |
+| 허락 표현 | `Approval.kt`의 `MENTION`, `NEGATED_AFTER`, `YES` |
+| 통과 주장 표현 | `Claim.kt`의 `CLAIM`, `NOT_A_CLAIM` |

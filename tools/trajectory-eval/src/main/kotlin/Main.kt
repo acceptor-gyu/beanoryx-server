@@ -5,9 +5,10 @@ import java.io.RandomAccessFile
 import java.io.StringWriter
 
 /*
- * Claude의 작업 기록(궤적)을 규칙으로 검사해 경고만 하는 Stop 훅의 Kotlin 버전.
+ * Claude의 작업 기록(궤적)을 규칙으로 검사해 경고만 하는 Stop 훅.
+ * LLM을 부르지 않고, 작업을 막거나 이어가게 하지도 않는다. 규칙과 한계는 docs/trajectory-eval.md 참고.
  *
- * 훅:   stdin으로 Stop 입력(JSON)을 받아 위반이 있으면 systemMessage를 출력한다.
+ * 훅:   hook.sh가 실행한다. stdin으로 Stop 입력(JSON)을 받아 위반이 있으면 systemMessage를 출력한다.
  * 재생: java -jar trajectory-eval.jar --replay 세션.jsonl
  */
 fun main(args: Array<String>) {
@@ -31,7 +32,10 @@ private fun warning(input: String): String? {
         unfinished = (payload["background_tasks"] as? List<*>).orEmpty().isNotEmpty(),
     )
     val details = findings.filterValues { it.verdict == Verdict.VIOLATION }.map { (rule, finding) -> "- [${rule.id}] ${finding.detail}" }
-    return if (details.isEmpty()) null else (listOf("궤적 평가 경고") + details).joinToString("\n")
+    val stale = listOf("- 규칙이 바뀌었는데 빌드하지 않아 옛 규칙으로 검사했습니다. ./gradlew -p tools/trajectory-eval hook 으로 다시 빌드하세요.")
+        .filter { System.getProperty("trajectory.stale") == "true" }
+    val lines = details + stale
+    return if (lines.isEmpty()) null else (listOf("궤적 평가 경고") + lines).joinToString("\n")
 }
 
 private fun readTurns(file: File) = file.useLines { readTurns(it, endsWithNewline(file)) }
